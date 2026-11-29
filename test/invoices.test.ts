@@ -313,6 +313,27 @@ describe("reminders", () => {
 
     expect((await api().post(`/api/invoices/${draft.number}/reminders`).set(auth(owner.token)).send(body)).status).toBe(409);
   });
+
+  it("an invoice sent by WhatsApp is recorded (with or without the number), not a draft; sales can't", async () => {
+    const owner = await ownerSession();
+    const customer = await customerOf(owner.token);
+    const invoice = await createInvoice(owner.token, customer.id);
+    const draft = await createInvoice(owner.token, customer.id, { send: false });
+    const send = (token: string, ref: number, body: Record<string, unknown> = { recipient: "201012345678" }) =>
+      api().post(`/api/invoices/${ref}/whatsapp`).set(auth(token)).send(body);
+
+    const res = await send(owner.token, invoice.number);
+    expect(res.status).toBe(200);
+    expect(res.body.invoice.history[0]).toMatchObject({ type: "emailed", values: { channel: "whatsapp", to: "201012345678" } });
+    expect((await send(owner.token, invoice.number, {})).body.invoice.history[0].values).toEqual({ channel: "whatsapp" });
+    const log = await prisma.auditEvent.findFirstOrThrow({ where: { event: "invoiceWhatsApp" }, orderBy: { createdAt: "asc" } });
+    expect(log.values).toMatchObject({ number: invoice.number, channel: "whatsapp", to: "201012345678" });
+
+    expect((await send(owner.token, draft.number)).body.error.code).toBe("INVOICE_NOT_EMAILABLE");
+    expect((await send(owner.token, invoice.number, { recipient: "x".repeat(41) })).status).toBe(400);
+    const sales = await teamMember(owner.token, "sales");
+    expect((await send(sales.token, invoice.number)).status).toBe(403);
+  });
 });
 
 describe("permissions by role", () => {

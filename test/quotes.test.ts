@@ -343,6 +343,22 @@ describe("send, accept and reject", () => {
     expect((await post(owner.token, `/${quote.number}/send`)).body.error.code).toBe("QUOTE_NOT_DRAFT");
   });
 
+  it("a sent quote shared by WhatsApp is recorded; a draft or an answered one can't be", async () => {
+    const owner = await ownerSession();
+    const customer = await customerOf(owner.token);
+    const quote = await createQuote(owner.token, customer.id, { send: true });
+    const draft = await createQuote(owner.token, customer.id);
+
+    const res = await post(owner.token, `/${quote.number}/whatsapp`, { recipient: "201012345678" });
+    expect(res.status).toBe(200);
+    expect(res.body.quote.history[0]).toMatchObject({ type: "emailed", values: { channel: "whatsapp", to: "201012345678" } });
+    expect(await prisma.auditEvent.count({ where: { event: "quoteWhatsApp" } })).toBe(1);
+
+    expect((await post(owner.token, `/${draft.number}/whatsapp`)).body.error.code).toBe("QUOTE_NOT_EMAILABLE");
+    await post(owner.token, `/${quote.number}/accept`);
+    expect((await post(owner.token, `/${quote.number}/whatsapp`)).status).toBe(409);
+  });
+
   it("rejects a sent quote", async () => {
     const owner = await ownerSession();
     const customer = await customerOf(owner.token);

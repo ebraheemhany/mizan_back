@@ -27,6 +27,7 @@ import type {
   QuoteListStatus,
   UpdateQuoteInput,
 } from "./quotes.schemas.js";
+import type { WhatsAppSendInput } from "../invoices/invoices.schemas.js";
 
 type Actor = { id: string; companyId: string; role: Role; permissions: readonly Permission[] };
 type Tx = Prisma.TransactionClient;
@@ -675,6 +676,39 @@ export async function emailQuote(actor: Actor, ref: QuoteRef, input: EmailQuoteI
       event: "quoteEmailed",
       item: { type: "quote", id: row.id, ref: number },
       values: { number: row.number, to, customer: row.customerName },
+    });
+  });
+  return getQuote(actor.companyId, ref);
+}
+
+/**
+ * A sent quote shared with the customer by WhatsApp: the app opens WhatsApp with the
+ * message and the quote's link, and this records it ("emailed", with its channel).
+ */
+export async function recordQuoteWhatsApp(actor: Actor, ref: QuoteRef, input: WhatsAppSendInput) {
+  const row = await findRow(prisma, actor.companyId, ref, {
+    id: true,
+    status: true,
+    number: true,
+    numberPrefix: true,
+    validUntil: true,
+    customerName: true,
+    publicToken: true,
+  });
+  if (displayStatus(row, businessToday()).status !== "sent" || !row.publicToken) {
+    throw new AppError(409, "QUOTE_NOT_EMAILABLE", "Only a sent quote that hasn't expired or been answered can be sent");
+  }
+  const to = input.recipient || undefined;
+  const number = `${row.numberPrefix}${row.number}`;
+  await prisma.$transaction(async (tx) => {
+    await tx.quoteEvent.create({
+      data: { quoteId: row.id, type: "emailed", values: { channel: "whatsapp", ...(to ? { to } : {}) }, userId: actor.id },
+    });
+    await audit(tx, actor.companyId, {
+      action: "send",
+      event: "quoteWhatsApp",
+      item: { type: "quote", id: row.id, ref: number },
+      values: { number: row.number, channel: "whatsapp", customer: row.customerName, ...(to ? { to } : {}) },
     });
   });
   return getQuote(actor.companyId, ref);

@@ -77,6 +77,15 @@ export const emailInvoiceSchema = z.object({
   locale,
 });
 
+/**
+ * An invoice or quote sent to the customer by WhatsApp: the app opens WhatsApp with the
+ * message and the link itself; the server only records it.
+ */
+export const whatsAppSendSchema = z.object({
+  /** The number it went to; none when the chat was picked in WhatsApp. */
+  recipient: z.string().trim().max(40).optional(),
+});
+
 export const bulkCancelSchema = z.object({ ids: z.array(z.uuid()).min(1).max(200) });
 
 export const invoiceListStatuses = ["all", "draft", "sent", "partial", "paid", "overdue", "cancelled"] as const;
@@ -95,4 +104,5 @@ export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type RecordPaymentInput = z.infer<typeof recordPaymentSchema>;
 export type ReminderInput = z.infer<typeof reminderSchema>;
 export type EmailInvoiceInput = z.infer<typeof emailInvoiceSchema>;
+export type WhatsAppSendInput = z.infer<typeof whatsAppSendSchema>;
 export type ListInvoicesQuery = z.infer<typeof listInvoicesQuerySchema>;

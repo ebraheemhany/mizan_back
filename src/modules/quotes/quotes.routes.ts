@@ -4,6 +4,7 @@ import { authenticate, requirePermission } from "../../middleware/auth.js";
 import type { AuthRateLimiters } from "../../middleware/rate-limit.js";
 import { parseQuery, validateBody } from "../../middleware/validate.js";
 import { createQuoteSchema, emailQuoteSchema, listQuotesQuerySchema, updateQuoteSchema } from "./quotes.schemas.js";
+import { whatsAppSendSchema } from "../invoices/invoices.schemas.js";
 import * as quotes from "./quotes.service.js";
 
 export function createQuotesRouter(limit: AuthRateLimiters) {
@@ -44,6 +45,11 @@ export function createQuotesRouter(limit: AuthRateLimiters) {
 
   router.post("/:ref/email", write, limit.customerEmail, validateBody(emailQuoteSchema), async (req, res) => {
     res.json({ quote: await quotes.emailQuote(req.user!, ref(req), req.body) });
+  });
+
+  // Shared by WhatsApp: the app opens the chat with the message and link; this records it.
+  router.post("/:ref/whatsapp", write, validateBody(whatsAppSendSchema), async (req, res) => {
+    res.json({ quote: await quotes.recordQuoteWhatsApp(req.user!, ref(req), req.body) });
   });
 
   router.post("/:ref/accept", write, async (req, res) => {

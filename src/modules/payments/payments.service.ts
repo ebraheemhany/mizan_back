@@ -205,6 +205,8 @@ export async function openInvoices(companyId: string) {
       total: true,
       amountPaid: true,
       credited: true,
+      // The customer's link, put in a WhatsApp reminder.
+      publicToken: true,
     },
     orderBy: [{ dueDate: "asc" }, { number: "asc" }],
     take: 300,
@@ -231,6 +233,7 @@ export async function openInvoices(companyId: string) {
       issueDate: toIso(r.issueDate),
       dueDate: due,
       daysOverdue: overdueIds.has(r.id) ? daysBetween(due, today) : null,
+      publicToken: r.publicToken,
     };
   });
 }

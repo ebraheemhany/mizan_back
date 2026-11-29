@@ -9,6 +9,7 @@ import {
   listInvoicesQuerySchema,
   recordPaymentSchema,
   reminderSchema,
+  whatsAppSendSchema,
 } from "./invoices.schemas.js";
 import * as invoices from "./invoices.service.js";
 import { createCreditNote, creditNoteSchema, deleteCreditNote } from "./credit-notes.js";
@@ -85,6 +86,12 @@ export function createInvoicesRouter(limit: AuthRateLimiters) {
   router.post("/:ref/email", issue, limit.customerEmail, validateBody(emailInvoiceSchema), async (req, res) => {
     const ref = invoices.parseInvoiceRef(req.params.ref);
     res.json({ invoice: await invoices.emailInvoice(req.user!, ref, req.body) });
+  });
+
+  // Sent by WhatsApp: the app opens the chat with the message and link; this records it.
+  router.post("/:ref/whatsapp", issue, validateBody(whatsAppSendSchema), async (req, res) => {
+    const ref = invoices.parseInvoiceRef(req.params.ref);
+    res.json({ invoice: await invoices.recordWhatsAppSend(req.user!, ref, req.body) });
   });
 
   // Files attached to the invoice (purchase order, delivery note...): everyone who sees the

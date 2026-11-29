@@ -18,6 +18,7 @@ import type {
   ListInvoicesQuery,
   RecordPaymentInput,
   ReminderInput,
+  WhatsAppSendInput,
 } from "./invoices.schemas.js";
 
 /**
@@ -925,6 +926,39 @@ export async function emailInvoice(actor: Actor, ref: InvoiceRef, input: EmailIn
       event: "invoiceEmailed",
       item: { type: "invoice", id: row.id, ref: `${row.numberPrefix}${row.number}` },
       values: { number: row.number, to, customer: row.customerName },
+    });
+  });
+  return getInvoice(actor.companyId, ref);
+}
+
+/**
+ * An issued invoice sent to the customer by WhatsApp: the app opens WhatsApp with the
+ * message and the invoice's link, and this records it. In the history it is an "emailed"
+ * event with its channel (like a reminder's), so the automatic reminders wait after it
+ * as they do after an email.
+ */
+export async function recordWhatsAppSend(actor: Actor, ref: InvoiceRef, input: WhatsAppSendInput) {
+  const row = await findRow(prisma, actor.companyId, ref, {
+    id: true,
+    status: true,
+    number: true,
+    numberPrefix: true,
+    customerName: true,
+    publicToken: true,
+  });
+  if (!["sent", "partial", "paid"].includes(row.status) || !row.publicToken) {
+    throw new AppError(409, "INVOICE_NOT_EMAILABLE", "Only an issued invoice that isn't cancelled can be sent");
+  }
+  const to = input.recipient || undefined;
+  await prisma.$transaction(async (tx) => {
+    await tx.invoiceEvent.create({
+      data: { invoiceId: row.id, type: "emailed", values: { channel: "whatsapp", ...(to ? { to } : {}) }, userId: actor.id },
+    });
+    await audit(tx, actor.companyId, {
+      action: "send",
+      event: "invoiceWhatsApp",
+      item: { type: "invoice", id: row.id, ref: `${row.numberPrefix}${row.number}` },
+      values: { number: row.number, channel: "whatsapp", customer: row.customerName, ...(to ? { to } : {}) },
     });
   });
   return getInvoice(actor.companyId, ref);
