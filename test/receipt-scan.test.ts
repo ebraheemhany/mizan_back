@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { addDays, businessToday } from "../src/lib/dates.js";
-import { setVisionProvidersForTests } from "../src/modules/expenses/receipt-scan.js";
+import { setVisionProvidersForTests, suggestionFrom } from "../src/modules/expenses/receipt-scan.js";
 import { api, auth, ownerSession, prisma, resetDatabase, teamMember } from "./helpers.js";
 
 // Each fake provider answers with what `replies[name]` says: a status, or the model's text.
@@ -60,7 +60,6 @@ describe("reading a receipt photo", () => {
         currency: "egp",
         description: "أدوات مكتبية",
         category: "purchases",
-        taxNumber: "123-456-789",
       }),
     };
     const res = await scan(token);
@@ -73,7 +72,6 @@ describe("reading a receipt photo", () => {
       date: today(),
       category: "purchases",
       currency: "EGP",
-      taxNumber: "123-456-789",
     });
     expect(res.body.quota).toEqual({ used: 1, limit: 5 });
 
@@ -94,7 +92,25 @@ describe("reading a receipt photo", () => {
     };
     const res = await scan(token);
     expect(res.status).toBe(200);
-    expect(res.body.suggestion).toEqual({ title: null, vendor: null, amount: null, vat: null, date: null, category: null, currency: null, taxNumber: null });
+    expect(res.body.suggestion).toEqual({ title: null, vendor: null, amount: null, vat: null, date: null, category: null, currency: null });
+  });
+
+  it("reads amounts the way receipts and models write them (the Arabic decimal point copied as a comma)", () => {
+    const amount = (total: unknown) => suggestionFrom({ total }).amount;
+    expect(amount("١٬١٤٠٫٠٠")).toBe("1140.00");
+    expect(amount("140,00")).toBe("140.00");
+    expect(amount("1,140,00")).toBe("1140.00");
+    expect(amount("1.140,00")).toBe("1140.00");
+    expect(amount("1,140.00 ج.م")).toBe("1140.00");
+    expect(amount("EGP 12,345.5")).toBe("12345.50");
+    expect(amount("1,140")).toBe("1140.00");
+    expect(amount("1.140")).toBe("1140.00");
+    expect(amount("٩٩٫٥")).toBe("99.50");
+    expect(amount(1140)).toBe("1140.00");
+    expect(amount("0,00")).toBeNull();
+    expect(amount("ج.م")).toBeNull();
+    // Both copied with the comma: VAT stays below the total.
+    expect(suggestionFrom({ total: "1,140,00", vat: "140,00" })).toMatchObject({ amount: "1140.00", vat: "140.00" });
   });
 
   it("the next model when one is out of quota; 'limit' when all are, 'down' otherwise", async () => {
