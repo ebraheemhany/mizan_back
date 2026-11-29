@@ -6,6 +6,7 @@ import { createExpenseSchema, listExpensesQuerySchema, payExpenseSchema } from "
 import * as expenses from "./expenses.service.js";
 import { rawUpload, sendFile } from "../files/files.routes.js";
 import { attachReceipt, fileName, getReceipt, removeReceipt } from "../files/files.service.js";
+import { scanQuota, scanReceipt } from "./receipt-scan.js";
 
 export function createExpensesRouter() {
   const router = Router();
@@ -32,6 +33,15 @@ export function createExpensesRouter() {
 
   router.post("/", validateBody(createExpenseSchema), async (req, res) => {
     res.status(201).json({ expense: await expenses.createExpense(req.user!, req.body) });
+  });
+
+  // A receipt photo read into suggestions for the form (nothing saved), and today's share.
+  router.get("/scan", async (req, res) => {
+    res.json({ quota: await scanQuota(req.user!.companyId) });
+  });
+  router.post("/scan", rawUpload, async (req, res) => {
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    res.json(await scanReceipt(req.user!, body, String(req.headers["content-type"] ?? "")));
   });
 
   router.post("/:id/pay", validateBody(payExpenseSchema), async (req, res) => {

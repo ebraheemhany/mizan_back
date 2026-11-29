@@ -63,6 +63,14 @@ const envSchema = z.object({
     .string()
     .default("openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b")
     .transform((value) => value.split(",").map((model) => model.trim()).filter(Boolean)),
+  // Reading receipts from a photo (expenses): a model that takes images, on the same
+  // providers. Groq's free vision model by default (comma-separated, best first); with
+  // LLM_BASE_URL, LLM_VISION_MODEL names one there that takes images (none: not used).
+  GROQ_VISION_MODEL: z
+    .string()
+    .default("qwen/qwen3.8-27b")
+    .transform((value) => value.split(",").map((model) => model.trim()).filter(Boolean)),
+  LLM_VISION_MODEL: optionalText,
   // Subscriptions through Paymob (Egypt). Without the keys, development uses a
   // local test checkout page instead; production refuses to take payments.
   PAYMOB_SECRET_KEY: z

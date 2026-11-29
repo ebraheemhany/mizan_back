@@ -24,6 +24,8 @@ export type Plan = {
    * one company can't use it all up.
    */
   assistantMessagesPerDay: number;
+  /** Receipts read from a photo a day (Cairo), the whole company: the same free models' quota. */
+  receiptScansPerDay: number;
 };
 
 export const PLANS: Record<PlanId, Plan> = {
@@ -36,6 +38,7 @@ export const PLANS: Record<PlanId, Plan> = {
     payroll: false,
     assistantMessages: 20,
     assistantMessagesPerDay: 5,
+    receiptScansPerDay: 5,
   },
   pro: {
     id: "pro",
@@ -46,6 +49,7 @@ export const PLANS: Record<PlanId, Plan> = {
     payroll: true,
     assistantMessages: 200,
     assistantMessagesPerDay: 15,
+    receiptScansPerDay: 40,
   },
   business: {
     id: "business",
@@ -56,6 +60,7 @@ export const PLANS: Record<PlanId, Plan> = {
     payroll: true,
     assistantMessages: 1000,
     assistantMessagesPerDay: 30,
+    receiptScansPerDay: 100,
   },
 };
 
