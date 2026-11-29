@@ -71,6 +71,9 @@ const envSchema = z.object({
     .default("qwen/qwen3.8-27b")
     .transform((value) => value.split(",").map((model) => model.trim()).filter(Boolean)),
   LLM_VISION_MODEL: optionalText,
+  // Nightly database backup, emailed to PLATFORM_ADMIN_EMAILS: the password that locks the
+  // file (AES-256). Keep it somewhere safe: a backup can't be opened without it. Empty: off.
+  BACKUP_PASSWORD: optionalText.refine((value) => value === undefined || value.length >= 12, "BACKUP_PASSWORD: at least 12 characters"),
   // Subscriptions through Paymob (Egypt). Without the keys, development uses a
   // local test checkout page instead; production refuses to take payments.
   PAYMOB_SECRET_KEY: z

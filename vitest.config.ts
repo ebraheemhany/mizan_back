@@ -45,6 +45,8 @@ export default defineConfig({
       GROQ_API_KEY: "",
       LLM_BASE_URL: "",
       LLM_MODEL: "",
+      // Locks the backups the tests take (test/backup.test.ts).
+      BACKUP_PASSWORD: "test-backup-password",
       DATABASE_URL: testDatabaseUrl,
     },
   },

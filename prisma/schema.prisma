@@ -1893,3 +1893,27 @@ model InvoiceAttachment {
   @@index([invoiceId])
   @@map("invoice_attachments")
 }
+
+// ---------------------------------------------------------------------------
+// Database backups: a whole copy, encrypted, emailed to Mizan's staff every night
+// (src/modules/backup). One row per run, for the admin page and to run once a day.
+// ---------------------------------------------------------------------------
+
+model BackupRun {
+  id        String   @id @default(uuid())
+  // The Cairo day it is for ("2026-11-29").
+  day       String
+  // sent | failed
+  status    String
+  // The encrypted file's size, and how many emails it took.
+  bytes     Int      @default(0)
+  parts     Int      @default(0)
+  rows      Int      @default(0)
+  error     String?
+  // manual: asked for on the admin page; else the nightly job.
+  manual    Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([day])
+  @@map("backup_runs")
+}

@@ -6,6 +6,7 @@ import { isPlatformAdmin } from "../../lib/platform-admin.js";
 import { prisma } from "../../lib/prisma.js";
 import { activateSubscriptionSchema, endSubscriptionSchema, listCompaniesQuerySchema } from "./admin.schemas.js";
 import { activateSubscription, endSubscription, getCompany, getOverview, listCompanies } from "./admin.service.js";
+import { backupRuns, runBackup } from "../backup/backup.service.js";
 
 /**
  * Mizan's own staff only (PLATFORM_ADMIN_EMAILS). Anyone else gets a plain 404, as if
@@ -41,6 +42,15 @@ export function createAdminRouter() {
   // Back to the free plan: now, or at the end of what is paid.
   router.post("/companies/:id/subscription/end", validateBody(endSubscriptionSchema), async (req, res) => {
     res.json(await endSubscription(String(req.params.id), req.body));
+  });
+
+  // The nightly database backups (emailed to the staff), and taking one now.
+  router.get("/backups", async (_req, res) => {
+    res.json(await backupRuns());
+  });
+
+  router.post("/backups", async (_req, res) => {
+    res.status(201).json({ run: await runBackup({ manual: true }) });
   });
 
   return router;

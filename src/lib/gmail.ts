@@ -21,7 +21,11 @@ export type GmailMessage = {
   html: string;
   text: string;
   replyTo?: string | undefined;
+  /** Files sent with it (the database backup). */
+  attachments?: Attachment[] | undefined;
 };
+
+export type Attachment = { filename: string; contentType: string; data: Buffer };
 
 /** Google refused or couldn't be reached; `detail` is for the logs. */
 export class GmailError extends Error {
@@ -37,6 +41,9 @@ export class GmailError extends Error {
 export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SEND_URL = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
+// Messages with files go to the upload endpoint: the plain one takes about 5 MB at most.
+const UPLOAD_URL = "https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=media";
+const UPLOAD_TIMEOUT_MS = 180_000;
 const TIMEOUT_MS = 10_000;
 
 /**
@@ -63,26 +70,60 @@ export function encodeHeaderText(value: string) {
 const plainAddress = (address: string) => address.replace(/[\r\n<>",;]/g, "").trim();
 
 /** base64 in 76-character lines, as MIME bodies are written. */
-const base64Lines = (text: string) => Buffer.from(text, "utf8").toString("base64").replace(/.{76}/g, "$&\r\n");
+const base64Lines = (data: string | Buffer) =>
+  (typeof data === "string" ? Buffer.from(data, "utf8") : data).toString("base64").replace(/.{76}/g, "$&\r\n");
 
-/** The email as an RFC 5322 message: text and HTML alternatives, everything UTF-8. */
+/** A file name as a header parameter: plain ASCII as is, anything else encoded (RFC 2231). */
+function fileParam(name: string) {
+  const clean = name.replace(/[\r\n"\\]/g, "");
+  return /^[\x20-\x7e]+$/.test(clean) ? `filename="${clean}"` : `filename*=UTF-8''${encodeURIComponent(clean)}`;
+}
+
+/**
+ * The email as an RFC 5322 message: text and HTML alternatives, everything UTF-8; with
+ * attachments, those alternatives and the files inside a multipart/mixed.
+ */
 export function buildMime(sender: string, mail: GmailMessage, boundary = `mizan-${randomBytes(12).toString("hex")}`) {
+  const files = mail.attachments ?? [];
+  const outer = `${boundary}-mixed`;
   const headers = [
     `From: ${encodeHeaderText(mail.fromName || "Mizan")} <${plainAddress(sender)}>`,
     `To: <${plainAddress(mail.to)}>`,
     ...(mail.replyTo ? [`Reply-To: <${plainAddress(mail.replyTo)}>`] : []),
     `Subject: ${encodeHeaderText(mail.subject)}`,
     "MIME-Version: 1.0",
-    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    files.length > 0 ? `Content-Type: multipart/mixed; boundary="${outer}"` : `Content-Type: multipart/alternative; boundary="${boundary}"`,
   ];
   const part = (type: string, body: string) =>
     [`--${boundary}`, `Content-Type: ${type}; charset=UTF-8`, "Content-Transfer-Encoding: base64", "", base64Lines(body)].join("\r\n");
-  return [...headers, "", part("text/plain", mail.text), part("text/html", mail.html), `--${boundary}--`, ""].join("\r\n");
+  const alternatives = [part("text/plain", mail.text), part("text/html", mail.html), `--${boundary}--`];
+  if (files.length === 0) return [...headers, "", ...alternatives, ""].join("\r\n");
+  const attached = files.map((file) =>
+    [
+      `--${outer}`,
+      `Content-Type: ${file.contentType}`,
+      `Content-Disposition: attachment; ${fileParam(file.filename)}`,
+      "Content-Transfer-Encoding: base64",
+      "",
+      base64Lines(file.data),
+    ].join("\r\n"),
+  );
+  return [
+    ...headers,
+    "",
+    `--${outer}`,
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    "",
+    ...alternatives,
+    ...attached,
+    `--${outer}--`,
+    "",
+  ].join("\r\n");
 }
 
-async function post(url: string, init: RequestInit, what: string, fetchImpl: typeof fetch) {
+async function post(url: string, init: RequestInit, what: string, fetchImpl: typeof fetch, timeoutMs = TIMEOUT_MS) {
   try {
-    return await fetchImpl(url, { ...init, method: "POST", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    return await fetchImpl(url, { ...init, method: "POST", signal: AbortSignal.timeout(timeoutMs) });
   } catch (cause) {
     throw new GmailError(`Could not reach Google (${what})`, { cause });
   }
@@ -131,12 +172,24 @@ export function createGmailSender(account: GmailAccount, fetchImpl: typeof fetch
     );
   }
 
+  /** A message with files: the whole MIME message as the body of an upload. */
+  async function uploadOnce(mime: string) {
+    return post(
+      UPLOAD_URL,
+      { headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "message/rfc822" }, body: mime },
+      "send",
+      fetchImpl,
+      UPLOAD_TIMEOUT_MS,
+    );
+  }
+
   return async function send(mail: GmailMessage): Promise<void> {
-    const raw = Buffer.from(buildMime(account.sender, mail), "utf8").toString("base64url");
-    let res = await sendOnce(raw);
+    const mime = buildMime(account.sender, mail);
+    const once = mail.attachments?.length ? () => uploadOnce(mime) : () => sendOnce(Buffer.from(mime, "utf8").toString("base64url"));
+    let res = await once();
     if (res.status === 401) {
       cached = null;
-      res = await sendOnce(raw);
+      res = await once();
     }
     if (!res.ok) {
       const body = await res.text().catch(() => "");

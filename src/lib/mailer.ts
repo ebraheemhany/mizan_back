@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { config } from "../config.js";
 import { AppError } from "./errors.js";
-import { createGmailSender, GmailError } from "./gmail.js";
+import { createGmailSender, GmailError, type Attachment } from "./gmail.js";
 import { logger } from "./logger.js";
 
 export type Mail = {
@@ -20,6 +20,8 @@ export type Mail = {
   replyTo?: string;
   /** What kind of email this is (letters, digits, - and _), to tell them apart in Resend. */
   tag: string;
+  /** Files sent with it (the database backup). */
+  attachments?: Attachment[];
 };
 
 /**
@@ -70,7 +72,15 @@ export async function sendMail(mail: Mail): Promise<void> {
   }
   if (gmail) {
     try {
-      await gmail({ fromName: mail.fromName ?? defaultName, to: mail.to, subject: mail.subject, html: mail.html, text: mail.text, replyTo: mail.replyTo });
+      await gmail({
+        fromName: mail.fromName ?? defaultName,
+        to: mail.to,
+        subject: mail.subject,
+        html: mail.html,
+        text: mail.text,
+        replyTo: mail.replyTo,
+        attachments: mail.attachments,
+      });
     } catch (err) {
       const { status, body } = err instanceof GmailError ? err.detail : {};
       logger.error({ err, status, body, tag: mail.tag }, "Gmail could not send an email");
@@ -100,8 +110,11 @@ export async function sendMail(mail: Mail): Promise<void> {
         text: mail.text,
         reply_to: mail.replyTo,
         tags: [{ name: "kind", value: mail.tag }],
+        ...(mail.attachments?.length
+          ? { attachments: mail.attachments.map((a) => ({ filename: a.filename, content: a.data.toString("base64") })) }
+          : {}),
       }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(mail.attachments?.length ? 180_000 : 10_000),
     });
   } catch (err) {
     logger.error({ err, tag: mail.tag }, "Could not reach Resend");
