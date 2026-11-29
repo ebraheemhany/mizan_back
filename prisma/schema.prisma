@@ -177,6 +177,8 @@ model User {
   passwordChangedAt DateTime? @db.Timestamptz(3)
   // When the user opened the link sent to this address (or reset the password through it).
   emailVerifiedAt   DateTime? @db.Timestamptz(3)
+  // The secret in the user's calendar link (/api/public/calendar/<token>.ics); null: none.
+  calendarToken     String?   @unique
   createdAt         DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
 
@@ -1916,4 +1918,14 @@ model BackupRun {
 
   @@index([day])
   @@map("backup_runs")
+}
+
+// Emails to Mizan's staff about the platform itself (the database filling up...),
+// claimed once by key ("db-size:90:2026-11-30") so they aren't sent twice.
+model PlatformNotice {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("platform_notices")
 }

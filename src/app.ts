@@ -39,6 +39,7 @@ import {
 import { createUsersRouter } from "./modules/users/users.routes.js";
 import { createRolesRouter } from "./modules/roles/roles.routes.js";
 import { createAssistantRouter } from "./modules/assistant/assistant.routes.js";
+import { createCalendarRouter, createPublicCalendarRouter } from "./modules/calendar/calendar.js";
 
 type AppOptions = {
   /** Turn rate limiting off (used by tests that make many requests from one IP). */
@@ -102,7 +103,10 @@ export function createApp({ rateLimit = true }: AppOptions = {}) {
   app.use("/api/public/paymob", createPaymobWebhookRouter());
   app.use("/api/quotes", createQuotesRouter(limiters));
   app.use("/api/public/quotes", createPublicQuotesRouter(limiters));
-  // The assistant (Claude): answers and does things as the signed-in user, with confirmation.
+  // Each user's calendar link (tasks, invoices falling due, bills to pay) for calendar apps.
+  app.use("/api/calendar", createCalendarRouter());
+  app.use("/api/public/calendar", createPublicCalendarRouter());
+  // The assistant (free AI models): answers and does things as the signed-in user, with confirmation.
   app.use("/api/assistant", createAssistantRouter());
   // Mizan's own staff: every company, its plan and usage (PLATFORM_ADMIN_EMAILS).
   app.use("/api/admin", createAdminRouter());

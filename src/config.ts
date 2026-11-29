@@ -71,6 +71,9 @@ const envSchema = z.object({
     .default("qwen/qwen3.8-27b")
     .transform((value) => value.split(",").map((model) => model.trim()).filter(Boolean)),
   LLM_VISION_MODEL: optionalText,
+  // The database's disk, in MB (Railway's free plan: 500, part of it taken by Postgres's own
+  // files): Mizan's staff are emailed at 70% and 90% of this, and the admin page shows it.
+  DB_SIZE_LIMIT_MB: z.coerce.number().int().positive().default(450),
   // Nightly database backup, emailed to PLATFORM_ADMIN_EMAILS: the password that locks the
   // file (AES-256). Keep it somewhere safe: a backup can't be opened without it. Empty: off.
   // Shorter than 12 characters: backups stay off (with a warning), the server still starts —

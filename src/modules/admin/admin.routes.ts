@@ -7,6 +7,7 @@ import { prisma } from "../../lib/prisma.js";
 import { activateSubscriptionSchema, endSubscriptionSchema, listCompaniesQuerySchema } from "./admin.schemas.js";
 import { activateSubscription, endSubscription, getCompany, getOverview, listCompanies } from "./admin.service.js";
 import { backupRuns, runBackup } from "../backup/backup.service.js";
+import { storageUsage } from "./storage.js";
 
 /**
  * Mizan's own staff only (PLATFORM_ADMIN_EMAILS). Anyone else gets a plain 404, as if
@@ -45,6 +46,11 @@ export function createAdminRouter() {
   });
 
   // The nightly database backups (emailed to the staff), and taking one now.
+  // How full the database is (Railway's free plan has a small disk).
+  router.get("/storage", async (_req, res) => {
+    res.json(await storageUsage());
+  });
+
   router.get("/backups", async (_req, res) => {
     res.json(await backupRuns());
   });
