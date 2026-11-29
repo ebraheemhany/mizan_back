@@ -133,9 +133,6 @@ const envSchema = z.object({
       ctx.addIssue({ code: "custom", path: [key], message: "Set all four GMAIL_* values, or none" });
     }
   }
-  if (env.LLM_BASE_URL && !env.LLM_MODEL) {
-    ctx.addIssue({ code: "custom", path: ["LLM_MODEL"], message: "Name the model to use at LLM_BASE_URL" });
-  }
 });
 
 const parsed = envSchema.safeParse(process.env);
