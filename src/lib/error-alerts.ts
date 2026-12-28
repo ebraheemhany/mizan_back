@@ -29,6 +29,12 @@ function signature(err: Error, where: string) {
   return `${where.replace(/[0-9a-f-]{36}|\d+/gi, ":id")}|${err.name}|${err.message.slice(0, 200)}|${frame.trim()}`;
 }
 
+/** The error's code (P2002, ECONNREFUSED...): with some Prisma errors the only part that says what went wrong. */
+function errorCode(err: Error) {
+  const { code } = err as { code?: unknown };
+  return typeof code === "string" ? code : "";
+}
+
 /** Emails the alert if it is new enough; never throws. */
 export async function reportError(error: unknown, context: ErrorContext) {
   if (config.NODE_ENV === "test" && !alertsInTests.on) return;
@@ -42,7 +48,8 @@ export async function reportError(error: unknown, context: ErrorContext) {
     day = today;
     sentToday = 0;
   }
-  const key = signature(err, context.where);
+  const code = errorCode(err);
+  const key = `${signature(err, context.where)}|${code}`;
   if ((lastSent.get(key) ?? 0) > now - HOUR_MS || sentToday >= MAX_PER_DAY) return;
   lastSent.set(key, now);
   sentToday++;
@@ -52,6 +59,7 @@ export async function reportError(error: unknown, context: ErrorContext) {
     `When: ${new Date(now).toISOString()} (UTC)`,
     ...(context.companyId ? [`Company: ${context.companyId}`] : []),
     ...(context.userId ? [`User: ${context.userId}`] : []),
+    ...(code ? [`Code: ${code}`] : []),
     `Error: ${err.name}: ${err.message}`,
     "",
     (err.stack ?? "").split("\n").slice(0, 12).join("\n"),
@@ -61,7 +69,7 @@ export async function reportError(error: unknown, context: ErrorContext) {
     for (const address of to) {
       await sendMail({
         to: address,
-        subject: `Mizan error: ${err.message.slice(0, 80)} (${context.where.slice(0, 60)})`,
+        subject: `Mizan error: ${code ? `${code} ` : ""}${err.message.slice(0, 80)} (${context.where.slice(0, 60)})`,
         text,
         html: `<pre style="font:13px/1.5 monospace;white-space:pre-wrap">${escapeHtml(text)}</pre>`,
         tag: "error-alert",

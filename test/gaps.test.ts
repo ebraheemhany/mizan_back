@@ -141,4 +141,18 @@ describe("error alerts to Mizan's staff", () => {
       alertsInTests.on = false;
     }
   });
+
+  it("say the error's code, even when its message is empty", async () => {
+    alertsInTests.on = true;
+    resetErrorAlerts();
+    testMail.outbox.length = 0;
+    try {
+      await reportError(Object.assign(new Error(""), { code: "ECONNREFUSED" }), { where: "job: subscriptions" });
+      const alert = testMail.outbox.find((m) => m.tag === "error-alert")!;
+      expect(alert.subject).toContain("ECONNREFUSED");
+      expect(alert.text).toContain("Code: ECONNREFUSED");
+    } finally {
+      alertsInTests.on = false;
+    }
+  });
 });
