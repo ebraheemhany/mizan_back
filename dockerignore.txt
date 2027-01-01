@@ -1,0 +1,12 @@
+node_modules
+dist
+src/generated
+.env
+.env.*
+!.env.example
+.git
+.github
+.mail-outbox
+test
+postman
+*.md
